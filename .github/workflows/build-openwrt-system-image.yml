@@ -433,7 +433,6 @@ jobs:
           # Clone the source code repository
           git clone -q --single-branch --depth=1 --branch=${REPO_BRANCH} ${REPO_URL} openwrt
           ln -sf /builder/openwrt ${{ github.workspace }}/openwrt
-          ln -sf /builder/openwrt /home/runner/work/_actions/ophub/amlogic-s9xxx-openwrt/main/openwrt
 
           # Export build metadata
           echo "build_tag=OpenWrt_${{ matrix.branch }}_${{ inputs.openwrt_storage }}_$(date +"%Y.%m")" >> ${GITHUB_ENV}
@@ -549,7 +548,9 @@ jobs:
 
       # Upstream remake renames every `iw` in mac80211.sh to `ipconfig`, which does not
       # exist on the image, so all iw calls fail (no SGI/LDPC, txpower not applied).
-      - name: Keep the original iw calls in mac80211.sh
+      # The openwrt symlink puts the packaging output on the build disk, as it was when
+      # the action was still downloaded into the _actions directory.
+      - name: Patch upstream packaging scripts
         shell: bash
         working-directory: ophub-packaging
         run: |
@@ -559,6 +560,7 @@ jobs:
             exit 1
           fi
           bash -n remake
+          ln -sfn /builder/openwrt openwrt
 
       - name: Package OpenWrt for target boards
         if: ${{ steps.clean.outputs.status == 'success' && !cancelled() }}
