@@ -460,9 +460,30 @@ jobs:
           echo "REPO_BRANCH=${REPO_BRANCH}" >> ${GITHUB_ENV}
           echo "status=success" >> ${GITHUB_OUTPUT}
 
+      - name: Checkout upstream packaging scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ophub/amlogic-s9xxx-openwrt
+          ref: main
+          path: ophub-packaging
+          fetch-depth: 1
+
+      # Upstream remake renames every `iw` in mac80211.sh to `ipconfig`, which does not
+      # exist on the image, so all iw calls fail (no SGI/LDPC, txpower not applied).
+      - name: Keep the original iw calls in mac80211.sh
+        shell: bash
+        working-directory: ophub-packaging
+        run: |
+          sed -i '/sed -i "s|iw |ipconfig |g"/d' remake
+          if grep -q 's|iw |ipconfig |g' remake; then
+            echo "::error::Failed to remove the iw -> ipconfig rename from remake"
+            exit 1
+          fi
+          bash -n remake
+
       - name: Package OpenWrt for target boards
         if: ${{ steps.down.outputs.status == 'success' && !cancelled() }}
-        uses: ophub/amlogic-s9xxx-openwrt@main
+        uses: ./ophub-packaging
         with:
           openwrt_path: openwrt/output/*rootfs.tar.gz
           openwrt_ip: ${{ inputs.openwrt_ip }}
