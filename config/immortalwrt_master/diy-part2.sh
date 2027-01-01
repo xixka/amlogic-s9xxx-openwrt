@@ -52,6 +52,20 @@ fi
 rm -rf files/etc/modules.d/mt76-usb
 mkdir -p files/etc/modules.d
 echo "mt76-usb disable_usb_sg=1" >files/etc/modules.d/mt76-usb
+
+# Enlarge the kernel UDP receive buffers (default net.core.rmem_default is 212992
+# bytes). DNS queries from LAN clients arrive in bursts (dozens of apps at PC boot)
+# and every received skb is charged its full truesize, so the dnsmasq/smartdns
+# sockets overflow and the kernel drops queries (Udp RcvbufErrors). Applied by
+# /etc/init.d/sysctl (START=11) before dnsmasq/smartdns create their sockets.
+# Use files/etc/sysctl.d/ instead of files/etc/sysctl.conf: sysctl.conf is kept
+# across sysupgrade and the preserved copy would override this, sysctl.d is not.
+mkdir -p files/etc/sysctl.d
+cat >files/etc/sysctl.d/99-dns-rcvbuf.conf <<EOF
+net.core.rmem_default=4194304
+net.core.rmem_max=4194304
+net.core.netdev_max_backlog=2000
+EOF
 #
 # Add luci-app-amlogic
 rm -rf package/luci-app-amlogic
