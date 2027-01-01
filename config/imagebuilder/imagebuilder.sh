@@ -204,13 +204,13 @@ rebuild_firmware() {
         acpid attr base-files bash bc blkid block-mount blockd bsdtar btrfs-progs busybox bzip2 \
         cgi-io chattr comgt comgt-ncm containerd coremark coreutils coreutils-base64 coreutils-nohup \
         coreutils-truncate curl docker docker-compose dockerd dosfstools dumpe2fs e2freefrag e2fsprogs \
-        exfat-mkfs f2fs-tools f2fsck fdisk gawk getopt git gzip hostapd-common iconv iw iwinfo jq \
+        ethtool exfat-mkfs f2fs-tools f2fsck fdisk gawk getopt git gzip hostapd-common iconv iw iwinfo jq \
         jshn kmod-brcmfmac kmod-brcmutil kmod-cfg80211 kmod-mac80211 libjson-script liblucihttp \
         liblucihttp-lua losetup lsattr lsblk lscpu mkf2fs mount-utils openssl-util parted \
         perl-http-date perlbase-file perlbase-getopt perlbase-time perlbase-unicode perlbase-utf8 \
         pigz ppp ppp-mod-pppoe pv rename resize2fs runc tar tini ttyd tune2fs \
         uclient-fetch uhttpd uhttpd-mod-ubus unzip uqmi usb-modeswitch uuidgen wget-ssl whereis \
-        which wpad-basic wwan xfs-fsck xfs-mkfs xz xz-utils ziptool zoneinfo-asia zoneinfo-core zstd \
+        which wpad-mesh-openssl wwan xfs-fsck xfs-mkfs xz xz-utils ziptool zoneinfo-asia zoneinfo-core zstd \
         \
         luci luci-base luci-compat luci-i18n-base-zh-cn luci-lib-base \
         luci-lib-ip luci-lib-ipkg luci-lib-jsonc luci-lib-nixio luci-mod-admin-full luci-mod-network \
@@ -221,6 +221,13 @@ rebuild_firmware() {
         \
         ${config_list} \
         "
+
+    # The official OpenWrt APK-based releases (25.12+) do not publish perlbase-unicode
+    # in the aarch64_generic feed, skip it to avoid 'unable to select packages'
+    if [[ "${op_sourse}" == "openwrt" ]] && grep -q "CONFIG_USE_APK=y" .config; then
+        echo -e "${INFO} perlbase-unicode is not available in the official OpenWrt APK feed, skipping it."
+        my_packages="${my_packages//perlbase-unicode /}"
+    fi
 
     # Rebuild firmware
     make image PROFILE="" PACKAGES="${my_packages}" FILES="files"
@@ -270,9 +277,13 @@ custom_settings() {
             error_msg "${release_file} not found."
         fi
 
-        # Repack the modified root filesystem
+        # Repack the modified root filesystem.
+        # This script runs unprivileged, so the unpacked tree is owned by the
+        # build user. Force uid/gid 0 on repack, otherwise every file ships
+        # with a non-root owner and rpcd's rc_check_script() drops all
+        # /etc/init.d entries from `ubus call rc list` (empty Startup page).
         echo -e "${INFO} Repacking into ${original_filename}..."
-        (cd "${unpack_path}" && tar -czpf "${tmp_path}/${original_filename}" ./)
+        (cd "${unpack_path}" && tar --numeric-owner --owner=0 --group=0 -czpf "${tmp_path}/${original_filename}" ./)
 
         # Move the repacked archive to the output directory
         echo -e "${INFO} Moving modified rootfs to output directory..."
